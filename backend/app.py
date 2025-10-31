@@ -1,94 +1,56 @@
 import os
-import threading
-import time
-import requests
-from flask import Flask, request, jsonify, send_file, send_from_directory
-from agents.orchestrator import Orchestrator
+import uuid
+from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
+from agents.conversational_agent import ConversationalAgent
 
-KEEP_ALIVE_URL = "https://billbot-ai.onrender.com"
-PING_INTERVAL = 30 # in seconds
-
-def ping_website():
-    """Sends a GET request to the keep-alive URL."""
-    try:
-        response = requests.get(KEEP_ALIVE_URL)
-        print(f"Keep-alive ping sent to {KEEP_ALIVE_URL}, Status: {response.status_code}")
-    except requests.exceptions.RequestException as e:
-        print(f"Keep-alive ping failed: {e}")
-
-def keep_alive():
-    """Runs the ping function in an infinite loop with a delay."""
-    while True:
-        ping_website()
-        time.sleep(PING_INTERVAL)
-
-
-# Initializing Flask, pointing static to React build
-app = Flask(__name__, static_folder="static", static_url_path="")
+agent_sessions = {}
+app = Flask(__name__, static_folder="../frontend/dist", static_url_path="")
 CORS(app)
 
-# Orchestrator Initialization
-try:
-    print("Initializing the master Orchestrator... This may take a moment.")
-    orchestrator = Orchestrator()
-    print("Orchestrator is ready and waiting for requests.")
-except Exception as e:
-    print(f"FATAL: Could not initialize the orchestrator. Error: {e}")
-    orchestrator = None
-
-
-# API Endpoints
-@app.route('/process-invoices', methods=['POST'])
-def process_invoices():
-    """
-    Main API endpoint. Expects JSON with 'drive_link'.
-    """
-    if not orchestrator:
-        return jsonify({"error": "Orchestrator unavailable due to initialization error."}), 500
-    
+@app.route('/api/chat', methods=['POST'])
+def chat():
     data = request.get_json()
-    if not data or 'drive_link' not in data:
-        return jsonify({"error": "Missing 'drive_link' in request body"}), 400
-    
-    drive_link = data['drive_link']
-    print(f"\nReceived new request. Starting workflow for: {drive_link}")
-
-    try:
-        result_path = orchestrator.process_invoices_from_drive(drive_link)
-
-        if result_path and os.path.exists(result_path):
-            print(f"Workflow successful. Sending file: {result_path}")
-            return send_file(
-                result_path,
-                as_attachment=True,
-                download_name=os.path.basename(result_path)
-            )
-        else:
-            print("Workflow finished but no file was generated.")
-            return jsonify({"error": "Failed to process invoices or no data was extracted."}), 500
-    except Exception as e:
-        print(f"Unexpected error during workflow: {e}")
-        return jsonify({"error": "Internal server error occurred."}), 500
+    user_input = data.get('message')
+    session_id = data.get('session_id')
+    if not user_input:
+        return jsonify({"error": "No message provided"}), 400
+    if not session_id or session_id not in agent_sessions:
+        session_id = str(uuid.uuid4())
+        agent_sessions[session_id] = ConversationalAgent(session_id)
+        print(f"New session created: {session_id}")
+    agent = agent_sessions[session_id]
+    response = agent.run(user_input)
+    return jsonify({"response": response, "session_id": session_id})
 
 
-# React Frontend Routes
-@app.route("/")
-def index():
-    """Serve React index.html"""
-    return send_from_directory(app.static_folder, "index.html")
+@app.route('/api/download', methods=['GET'])
+def download_file():
+    """Endpoint to download a file from the server."""
+    file_path = request.args.get('path')
+    if not file_path:
+        return jsonify({"error": "Missing file path"}), 400
 
-@app.errorhandler(404)
-def not_found(_):
-    """Redirect unknown routes to React (for React Router)"""
-    return send_from_directory(app.static_folder, "index.html")
+    # Security check: ensure the path is within the 'Processed' directory
+    safe_directory = os.path.abspath('Processed')
+    requested_path = os.path.abspath(file_path)
+
+    if not requested_path.startswith(safe_directory):
+        return jsonify({"error": "Access denied"}), 403
+
+    if os.path.exists(requested_path):
+        return os.send_file(requested_path, as_attachment=True)
+    else:
+        return jsonify({"error": "File not found"}), 404
 
 
-# Main Entrypoint
+@app.route('/', defaults={'path': ''})
+@app.route('/<path:path>')
+def serve(path):
+    if path != "" and os.path.exists(app.static_folder + '/' + path):
+        return send_from_directory(app.static_folder, path)
+    else:
+        return send_from_directory(app.static_folder, 'index.html')
+
 if __name__ == '__main__':
-    keep_alive_thread = threading.Thread(target=keep_alive)
-    keep_alive_thread.daemon = True
-    keep_alive_thread.start()
-    
-    # Run the Flask app
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    app.run(host='0.0.0.0', port=5000, debug=True, use_reloader=False)

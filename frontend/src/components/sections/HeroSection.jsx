@@ -38,7 +38,7 @@ export const HeroSection = () => (
           transition={{ delay: 0.4, duration: 0.8 }}
           className="text-xl md:text-2xl text-gray-300 mb-12 max-w-3xl mx-auto leading-relaxed"
         >
-          Automate invoice data extraction with AI. Simply provide a Google Drive link to begin.
+          Chat with your AI assistant to automate invoice processing. Create folders, extract data, and generate reports conversationally.
         </motion.p>
         
         <motion.div
@@ -53,7 +53,7 @@ export const HeroSection = () => (
             className="bg-gradient-to-r from-blue-600 to-purple-600 text-white px-8 py-4 rounded-full text-lg font-semibold shadow-lg"
           >
             <span className="flex items-center">
-              Start Processing <ArrowRight className="inline ml-2 h-5 w-5" />
+              Start Chatting <ArrowRight className="inline ml-2 h-5 w-5" />
             </span>
           </motion.button>
         </motion.div>

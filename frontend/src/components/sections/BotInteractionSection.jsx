@@ -1,206 +1,421 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Bot, Upload, ArrowRight, Clock, CheckCircle, X, Sparkles, Info, Copy, Check } from 'lucide-react';
-
-// Reusable UI Components
+import { Send, Bot, User, Download, MessageCircle, FolderPlus, FileText, Zap, Copy, CheckCircle, AlertCircle } from 'lucide-react';
 import { AnimatedBackground } from '../ui/AnimatedBackground.jsx';
-import { Card3D } from '../ui/Card3D.jsx';
 
-// A small, self-contained component for the loading animation
-const LoadingAnimation = () => (
-  <div className="flex items-center justify-center space-x-2">
-    <div className="flex space-x-1">
-      {[0, 1, 2].map((i) => (
-        <motion.div
-          key={i}
-          animate={{
-            scale: [1, 1.4, 1],
-            opacity: [0.7, 1, 0.7],
-            backgroundColor: ['#3b82f6', '#8b5cf6', '#06b6d4', '#3b82f6']
-          }}
-          transition={{
-            duration: 1.2,
-            repeat: Infinity,
-            delay: i * 0.2
-          }}
-          className="w-3 h-3 rounded-full"
-        />
-      ))}
-    </div>
-    <span className="ml-2">Processing...</span>
-  </div>
-);
+export const BotInteractionSection = () => {
+    const [messages, setMessages] = useState([
+        { 
+            id: 1, 
+            sender: 'bot', 
+            text: 'Hello! I\'m BillBot 🤖, your AI assistant for invoice processing. I can help you:', 
+            timestamp: new Date(),
+            status: 'delivered'
+        }
+    ]);
+    const [inputValue, setInputValue] = useState('');
+    const [isLoading, setIsLoading] = useState(false);
+    const [sessionId, setSessionId] = useState(null);
+    const [messageIdCounter, setMessageIdCounter] = useState(3);
+    const messagesEndRef = useRef(null);
+    const inputRef = useRef(null);
 
+    const filePathRegex = /'([^']+Processed[\\/][^']+\.xlsx)'/;
+    const driveUrlRegex = /https:\/\/drive\.google\.com\/drive\/folders\/[\w-]+/g;
 
-export const BotInteractionSection = ({ driveLink, setDriveLink, status, setStatus, errorMessage, setErrorMessage }) => {
-  const [copied, setCopied] = useState(false);
-  const serviceAccountEmail = "billbot-ai-service@billbot-ai.iam.gserviceaccount.com";
+    const scrollToBottom = () => {
+        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    };
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(serviceAccountEmail);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000); // Reset after 2 seconds
-  };
-  
-  const handleSubmit = async () => {
-    if (!driveLink.trim() || !driveLink.startsWith("https://drive.google.com/")) {
-      setStatus('error');
-      setErrorMessage('Please enter a valid Google Drive folder link.');
-      return;
-    }
+    useEffect(scrollToBottom, [messages]);
 
-    setStatus('loading');
-    setErrorMessage('');
+    const quickActions = [
+        { icon: FolderPlus, text: 'Create folder for my invoices', color: 'from-blue-500 to-blue-600' },
+        { icon: FileText, text: 'Process invoices from folder', color: 'from-green-500 to-green-600' },
+        { icon: MessageCircle, text: 'Help me get started', color: 'from-purple-500 to-purple-600' }
+    ];
 
-    try {
-      const response = await fetch(`/process-invoices`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ drive_link: driveLink }),
-      });
+    const handleQuickAction = (text) => {
+        setInputValue(text);
+        inputRef.current?.focus();
+    };
 
-      if (response.ok) {
-        const blob = await response.blob();
-        const url = URL.createObjectURL(blob);
+    const copyToClipboard = async (text) => {
+        try {
+            await navigator.clipboard.writeText(text);
+            // Could add a toast notification here
+        } catch (err) {
+            console.error('Failed to copy text: ', err);
+        }
+    };
+
+    const handleSendMessage = async (e) => {
+        e.preventDefault();
+        if (!inputValue.trim() || isLoading) return;
+
+        const newMessageId = messageIdCounter;
+        setMessageIdCounter(prev => prev + 1);
         
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'Invoices_Processed.xlsx';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+        const userMessage = { 
+            id: newMessageId, 
+            sender: 'user', 
+            text: inputValue, 
+            timestamp: new Date(),
+            status: 'sending'
+        };
         
-        URL.revokeObjectURL(url);
-        setStatus('success');
-      } else {
-        const errorData = await response.json();
-        setStatus('error');
-        setErrorMessage(errorData.error || 'An unexpected server error occurred.');
-      }
-    } catch (error) {
-      setStatus('error');
-      setErrorMessage('Network error. Please check your connection or the server status.');
-    }
-  };
+        setMessages(prev => [...prev, userMessage]);
+        const currentInput = inputValue;
+        setInputValue('');
+        setIsLoading(true);
 
-  return (
-    <AnimatedBackground variant="gradient">
-      <section id="bot-section" className="py-20">
-        <div className="max-w-4xl mx-auto px-4">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            whileInView={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.8 }}
-            viewport={{ once: true }}
-          >
-            <Card3D className="p-8 md:p-12" hover={false}>
-              <div className="text-center mb-8">
-                  <h2 className="text-3xl md:text-4xl font-bold text-center mb-4 text-white">
-                    Meet Your AI Assistant
-                  </h2>
-                  <p className="text-center text-gray-400 mb-8 text-lg">
-                    Drop your Google Drive link and let the AI work its magic ✨
-                  </p>
-              </div>
+        // Update message status to sent
+        setTimeout(() => {
+            setMessages(prev => prev.map(msg => 
+                msg.id === newMessageId ? { ...msg, status: 'sent' } : msg
+            ));
+        }, 500);
 
-              {/* Input Section */}
-              <motion.div 
-                className="space-y-6"
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2 }}
-                viewport={{ once: true }}
-              >
-                <div className="relative">
-                  <Upload className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-500 h-5 w-5 z-10" />
-                  <motion.input
-                    whileFocus={{ scale: 1.02, borderColor: '#3b82f6' }}
-                    type="url"
-                    value={driveLink}
-                    onChange={(e) => setDriveLink(e.target.value)}
-                    placeholder="Paste your Google Drive folder link here..."
-                    className="w-full pl-12 pr-4 py-4 bg-slate-900/50 border border-slate-600 rounded-2xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent backdrop-blur-sm transition-all duration-300"
-                    disabled={status === 'loading'}
-                  />
+        try {
+            const response = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/chat`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: currentInput, session_id: sessionId }),
+            });
+            
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+            
+            const data = await response.json();
+            
+            const botMessage = { 
+                id: messageIdCounter + 1, 
+                sender: 'bot', 
+                text: data.response, 
+                timestamp: new Date(),
+                status: 'delivered'
+            };
+            
+            setMessages(prev => prev.map(msg => 
+                msg.id === newMessageId ? { ...msg, status: 'delivered' } : msg
+            ));
+            
+            setMessages(prev => [...prev, botMessage]);
+            setMessageIdCounter(prev => prev + 2);
+            
+            if (!sessionId) setSessionId(data.session_id);
+            
+        } catch (error) {
+            console.error('Chat error:', error);
+            
+            // Update user message status to error
+            setMessages(prev => prev.map(msg => 
+                msg.id === newMessageId ? { ...msg, status: 'error' } : msg
+            ));
+            
+            const errorMessage = { 
+                id: messageIdCounter + 1,
+                sender: 'bot', 
+                text: 'Sorry, I\'m having trouble connecting right now. Please check if the backend server is running and try again. 🔧', 
+                timestamp: new Date(),
+                status: 'delivered',
+                isError: true
+            };
+            setMessages(prev => [...prev, errorMessage]);
+            setMessageIdCounter(prev => prev + 2);
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    const getStatusIcon = (status) => {
+        switch (status) {
+            case 'sending': return <div className="w-2 h-2 bg-gray-400 rounded-full animate-pulse" />;
+            case 'sent': return <div className="w-2 h-2 bg-blue-400 rounded-full" />;
+            case 'delivered': return <CheckCircle className="w-3 h-3 text-green-400" />;
+            case 'error': return <AlertCircle className="w-3 h-3 text-red-400" />;
+            default: return null;
+        }
+    };
+
+    return (
+        <AnimatedBackground variant="gradient">
+            <section id="bot-section" className="py-12 min-h-screen flex flex-col justify-center">
+                <div className="max-w-5xl mx-auto px-4 w-full">
+                    <motion.div 
+                        initial={{ opacity: 0, y: 30 }}
+                        whileInView={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.8 }}
+                        viewport={{ once: true }}
+                        className="bg-slate-900/80 backdrop-blur-2xl border border-slate-700/30 rounded-3xl shadow-2xl h-[85vh] flex flex-col overflow-hidden"
+                    >
+                        {/* Header */}
+                        <div className="p-6 border-b border-slate-700/50 bg-gradient-to-r from-blue-600/10 to-purple-600/10">
+                            <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-3">
+                                    <div className="relative">
+                                        <div className="bg-gradient-to-br from-blue-500 to-purple-600 p-2.5 rounded-2xl">
+                                            <Bot className="w-8 h-8 text-white" />
+                                        </div>
+                                        <motion.div 
+                                            className="absolute -bottom-1 -right-1 w-4 h-4 bg-green-400 rounded-full border-2 border-slate-900"
+                                            animate={{ scale: [1, 1.1, 1] }}
+                                            transition={{ duration: 2, repeat: Infinity }}
+                                        />
+                                    </div>
+                                    <div>
+                                        <h2 className="text-2xl font-bold bg-gradient-to-r from-white to-slate-300 bg-clip-text text-transparent">
+                                            BillBot AI Assistant
+                                        </h2>
+                                        <p className="text-sm text-slate-400">Online • Ready to help</p>
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-2 text-xs text-slate-400">
+                                    <Zap className="w-4 h-4" />
+                                    <span>Powered by AI</span>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        {/* Messages Area */}
+                        <div className="flex-1 overflow-y-auto p-6 space-y-4 bg-gradient-to-b from-slate-900/30 to-slate-900/60">
+                            <AnimatePresence mode="popLayout">
+                                {messages.map((msg) => {
+                                    const fileMatch = msg.text.match(filePathRegex);
+                                    const filePath = fileMatch ? fileMatch[1].replace(/\\/g, '/') : null;
+                                    const driveUrls = msg.text.match(driveUrlRegex);
+
+                                    return (
+                                        <motion.div
+                                            key={msg.id}
+                                            layout
+                                            initial={{ opacity: 0, y: 20, scale: 0.95 }}
+                                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                                            exit={{ opacity: 0, y: -20, scale: 0.95 }}
+                                            transition={{ duration: 0.3, type: "spring", stiffness: 100 }}
+                                            className={`flex gap-4 ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
+                                        >
+                                            {msg.sender === 'bot' && (
+                                                <div className="flex-shrink-0">
+                                                    <div className="bg-gradient-to-br from-blue-500 to-purple-600 p-2 rounded-2xl shadow-lg">
+                                                        <Bot className="w-6 h-6 text-white" />
+                                                    </div>
+                                                </div>
+                                            )}
+                                            
+                                            <div className={`group max-w-2xl ${msg.sender === 'user' ? 'order-first' : ''}`}>
+                                                <div className={`relative p-4 rounded-2xl shadow-lg transition-all duration-200 group-hover:shadow-xl ${
+                                                    msg.sender === 'user' 
+                                                        ? 'bg-gradient-to-br from-blue-600 to-purple-600 text-white' 
+                                                        : msg.isError 
+                                                        ? 'bg-red-900/20 border border-red-500/30 text-red-100'
+                                                        : 'bg-slate-800/60 backdrop-blur-sm border border-slate-700/30 text-slate-100'
+                                                }`}>
+                                                    <div className="flex items-start justify-between gap-3">
+                                                        <p className="whitespace-pre-wrap text-sm leading-relaxed flex-1">{msg.text}</p>
+                                                        <button 
+                                                            onClick={() => copyToClipboard(msg.text)}
+                                                            className="opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-white/10 rounded"
+                                                            title="Copy message"
+                                                        >
+                                                            <Copy className="w-3 h-3" />
+                                                        </button>
+                                                    </div>
+                                                    
+                                                    {/* Drive URLs */}
+                                                    {driveUrls && (
+                                                        <div className="mt-3 space-y-2">
+                                                            {driveUrls.map((url, idx) => (
+                                                                <a 
+                                                                    key={idx}
+                                                                    href={url}
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                    className="inline-flex items-center gap-2 bg-blue-600/20 hover:bg-blue-600/30 backdrop-blur-sm text-blue-300 font-medium py-2 px-3 rounded-lg transition-all duration-200 text-sm border border-blue-500/30"
+                                                                >
+                                                                    <FolderPlus className="w-4 h-4" />
+                                                                    Open Google Drive Folder
+                                                                </a>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                    
+                                                    {/* Download Button */}
+                                                    {filePath && (
+                                                        <motion.a 
+                                                            initial={{ scale: 0 }}
+                                                            animate={{ scale: 1 }}
+                                                            href={`${import.meta.env.VITE_API_BASE_URL}/api/download?path=${encodeURIComponent(filePath)}`}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="mt-3 inline-flex items-center gap-2 bg-green-600 hover:bg-green-500 text-white font-semibold py-2.5 px-4 rounded-xl transition-all duration-200 shadow-lg hover:shadow-xl"
+                                                        >
+                                                            <Download className="w-4 h-4" />
+                                                            Download Excel Report
+                                                        </motion.a>
+                                                    )}
+                                                    
+                                                    {/* Timestamp and Status */}
+                                                    <div className={`flex items-center justify-between mt-2 text-xs opacity-60 ${
+                                                        msg.sender === 'user' ? 'text-blue-100' : 'text-slate-400'
+                                                    }`}>
+                                                        <span>{msg.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                                        {msg.sender === 'user' && (
+                                                            <div className="flex items-center gap-1">
+                                                                {getStatusIcon(msg.status)}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            
+                                            {msg.sender === 'user' && (
+                                                <div className="flex-shrink-0">
+                                                    <div className="bg-gradient-to-br from-purple-600 to-pink-600 p-2 rounded-2xl shadow-lg">
+                                                        <User className="w-6 h-6 text-white" />
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </motion.div>
+                                    );
+                                })}
+                            </AnimatePresence>
+                            
+                            {/* Typing Indicator */}
+                            <AnimatePresence>
+                                {isLoading && (
+                                    <motion.div 
+                                        initial={{ opacity: 0, y: 20 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={{ opacity: 0, y: -20 }}
+                                        className="flex gap-4 justify-start"
+                                    >
+                                        <div className="flex-shrink-0">
+                                            <div className="bg-gradient-to-br from-blue-500 to-purple-600 p-2 rounded-2xl">
+                                                <Bot className="w-6 h-6 text-white" />
+                                            </div>
+                                        </div>
+                                        <div className="bg-slate-800/60 backdrop-blur-sm border border-slate-700/30 p-4 rounded-2xl">
+                                            <div className="flex items-center space-x-2">
+                                                <span className="text-sm text-slate-300">BillBot is thinking</span>
+                                                <div className="flex space-x-1">
+                                                    {[0, 1, 2].map((i) => (
+                                                        <motion.div 
+                                                            key={i}
+                                                            className="w-2 h-2 bg-blue-400 rounded-full" 
+                                                            animate={{ 
+                                                                scale: [1, 1.3, 1], 
+                                                                opacity: [0.5, 1, 0.5] 
+                                                            }} 
+                                                            transition={{ 
+                                                                duration: 1, 
+                                                                repeat: Infinity, 
+                                                                delay: i * 0.2 
+                                                            }} 
+                                                        />
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
+                            
+                            <div ref={messagesEndRef} />
+                        </div>
+
+                        {/* Quick Actions */}
+                        {messages.length <= 2 && (
+                            <motion.div 
+                                initial={{ opacity: 0, y: 20 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ delay: 1 }}
+                                className="px-6 py-3 border-t border-slate-700/30"
+                            >
+                                <div className="flex flex-wrap gap-2">
+                                    <span className="text-xs text-slate-400 mr-2 self-center">Quick actions:</span>
+                                    {quickActions.map((action, idx) => {
+                                        const Icon = action.icon;
+                                        return (
+                                            <motion.button
+                                                key={idx}
+                                                whileHover={{ scale: 1.02 }}
+                                                whileTap={{ scale: 0.98 }}
+                                                onClick={() => handleQuickAction(action.text)}
+                                                className={`inline-flex items-center gap-2 px-3 py-1.5 bg-gradient-to-r ${action.color} text-white text-xs rounded-full hover:shadow-lg transition-all duration-200`}
+                                            >
+                                                <Icon className="w-3 h-3" />
+                                                {action.text}
+                                            </motion.button>
+                                        );
+                                    })}
+                                </div>
+                            </motion.div>
+                        )}
+
+                        {/* Input Area */}
+                        <div className="p-6 border-t border-slate-700/30 bg-slate-900/40">
+                            <form onSubmit={handleSendMessage} className="flex items-end gap-3">
+                                <div className="flex-1 relative">
+                                    <textarea
+                                        ref={inputRef}
+                                        value={inputValue}
+                                        onChange={(e) => setInputValue(e.target.value)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter' && !e.shiftKey) {
+                                                e.preventDefault();
+                                                handleSendMessage(e);
+                                            }
+                                        }}
+                                        placeholder="Type your message here... (Press Enter to send, Shift+Enter for new line)"
+                                        className="w-full px-4 py-3 pr-12 bg-slate-800/60 backdrop-blur-sm border border-slate-600/50 rounded-2xl text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50 resize-none min-h-[48px] max-h-32 transition-all duration-200"
+                                        disabled={isLoading}
+                                        rows={1}
+                                        style={{ 
+                                            height: 'auto',
+                                            minHeight: '48px'
+                                        }}
+                                    />
+                                    <div className="absolute right-3 bottom-3 text-xs text-slate-500">
+                                        {inputValue.length > 0 && `${inputValue.length}`}
+                                    </div>
+                                </div>
+                                <motion.button
+                                    type="submit"
+                                    disabled={isLoading || !inputValue.trim()}
+                                    whileHover={{ scale: 1.02 }}
+                                    whileTap={{ scale: 0.98 }}
+                                    className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white font-bold p-3 rounded-2xl transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg hover:shadow-xl"
+                                >
+                                    {isLoading ? (
+                                        <motion.div 
+                                            animate={{ rotate: 360 }}
+                                            transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                                            className="w-6 h-6 border-2 border-white/30 border-t-white rounded-full"
+                                        />
+                                    ) : (
+                                        <Send className="w-6 h-6" />
+                                    )}
+                                </motion.button>
+                            </form>
+                        </div>
+                    </motion.div>
                 </div>
-
-                {/* --- NEW: User Instructions --- */}
-                <motion.div 
-                  className="bg-slate-800/60 border border-slate-700 p-4 rounded-lg text-sm text-slate-300 flex items-start space-x-3"
-                  initial={{ opacity: 0 }}
-                  whileInView={{ opacity: 1 }}
-                  transition={{ delay: 0.3 }}
-                  viewport={{ once: true }}
-                >
-                  <Info className="h-5 w-5 text-blue-400 flex-shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-bold mb-2">Important: Grant Access</p>
-                    <p className="mb-2">For the bot to read your files, please share your Google Drive folder with our service account:</p>
-                    <div className="flex items-center justify-between bg-slate-900 p-2 rounded-md">
-                      <code className="text-cyan-400 text-xs break-all">{serviceAccountEmail}</code>
-                      <button onClick={handleCopy} className="ml-2 p-1 rounded-md hover:bg-slate-700 transition-colors">
-                        {copied ? <Check className="h-4 w-4 text-green-400" /> : <Copy className="h-4 w-4 text-slate-400" />}
-                      </button>
-                    </div>
-                  </div>
-                </motion.div>
-                
-                <motion.button
-                  onClick={handleSubmit}
-                  disabled={status === 'loading'}
-                  whileHover={{ scale: status === 'loading' ? 1 : 1.02 }}
-                  whileTap={{ scale: status === 'loading' ? 1 : 0.98 }}
-                  className="w-full bg-gradient-to-r from-blue-500 to-purple-600 text-white font-bold py-4 px-8 rounded-2xl transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg"
-                >
-                  {status === 'loading' ? <LoadingAnimation /> : (
-                    <span className="flex items-center justify-center">
-                      <Sparkles className="mr-2 h-5 w-5" />
-                      Process My Invoices
-                      <ArrowRight className="ml-2 h-5 w-5" />
-                    </span>
-                  )}
-                </motion.button>
-              </motion.div>
-
-              {/* Status Display */}
-              <AnimatePresence>
-                {status !== 'idle' && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -20 }}
-                    className="mt-8"
-                  >
-                    {status === 'loading' && (
-                      <Card3D className="p-6 text-center bg-blue-500/10 border-blue-400/30">
-                        <Clock className="h-8 w-8 mx-auto text-blue-400 mb-3" />
-                        <p className="text-white font-semibold text-lg mb-2">AI Processing in Progress</p>
-                        <p className="text-blue-300">Analyzing your invoices... please wait.</p>
-                      </Card3D>
-                    )}
-                    {status === 'success' && (
-                      <Card3D className="p-6 text-center bg-green-500/10 border-green-400/30">
-                        <CheckCircle className="h-12 w-12 text-green-400 mx-auto mb-3" />
-                        <p className="text-white font-semibold text-lg mb-2">🎉 Success!</p>
-                        <p className="text-green-300">Your Excel report is downloading now.</p>
-                      </Card3D>
-                    )}
-                    {status === 'error' && (
-                      <Card3D className="p-6 text-center bg-red-500/10 border-red-400/30">
-                        <X className="h-8 w-8 text-red-400 mx-auto mb-3" />
-                        <p className="text-white font-semibold text-lg mb-2">Processing Error</p>
-                        <p className="text-red-300">{errorMessage}</p>
-                      </Card3D>
-                    )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </Card3D>
-          </motion.div>
-        </div>
-      </section>
-    </AnimatedBackground>
-  );
+            </section>
+        </AnimatedBackground>
+    );
 };
 
-export default BotInteractionSection;
+// Auto-resize textarea
+const useAutoResizeTextarea = (textareaRef, value) => {
+    useEffect(() => {
+        if (textareaRef.current) {
+            textareaRef.current.style.height = 'auto';
+            textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`;
+        }
+    }, [value]);
+};
+
+// Add this hook to the component if you want auto-resizing textarea
+// useAutoResizeTextarea(inputRef, inputValue);
