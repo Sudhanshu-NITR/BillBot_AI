@@ -20,7 +20,7 @@ class LLMAgent:
     def __init__(self):
         # Initializing the LLM model
         self.llm = ChatGoogleGenerativeAI(
-            model="gemini-1.5-flash",
+            model="gemini-2.5-pro",
             temperature=0,
             google_api_key=os.getenv("GOOGLE_API_KEY")
         )
